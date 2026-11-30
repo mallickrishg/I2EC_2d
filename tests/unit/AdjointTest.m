@@ -187,6 +187,51 @@ classdef (SharedTestFixtures = {I2ECPathFixture}) AdjointTest < matlab.unittest.
             tc.verifyGradient("burgers", 'default', seq, tc.missingPattern(seq.tObs));
         end
 
+        function offsetGroupsMatchSplitRowsAndFiniteDifferences(tc)
+            % two offset groups per row (before and after 6 yr, the second
+            % event) equal splitting every row into one row per window;
+            % the adjoint gradient matches the projected tangent and a
+            % central difference along a random direction
+            tc.setKelvin("burgers");
+            p0 = tc.parameters();
+            sys = tc.system();
+            seq = tc.sequence(sys);
+            seq.tObs = tc.messyEpochs(); seq.tRef = seq.tObs(1);
+            fwd = solveLinearSequence(sys, seq);
+            obs = tc.observations(sys, fwd);
+            obs.d(tc.missingPattern(seq.tObs)) = NaN;
+            late = seq.tObs >= 6*tc.yr;
+            obs.offsetGroups = 1 + late;
+            n = numel(sys.eta);
+            rng(23);
+            dTheta = randn(n, 1); dPhi = randn(n, 1) .* (sys.decay ~= 0);
+            [J, res] = computeDisplacementMisfit(obs, fwd, computeTangentSequence(fwd, dTheta, dPhi));
+            tc.verifyEqual(size(res.offset), [size(obs.d, 1), 2]);
+
+            split = obs; split = rmfield(split, 'offsetGroups');
+            d1 = obs.d; d1(:, late) = NaN; d2 = obs.d; d2(:, ~late) = NaN;
+            split.d = [d1; d2]; split.H = [obs.H; obs.H];
+            [Js, rs] = computeDisplacementMisfit(split, fwd);
+            tc.verifyEqual(J, Js, 'RelTol', 1e-12);
+            tc.verifyEqual(res.S, rs.S, 'AbsTol', 1e-12*max(abs(rs.S(:))));
+            tc.verifyEqual(res.offset, reshape(rs.offset, [], 2), 'AbsTol', 1e-12*max(abs(rs.offset)));
+
+            g = computeAdjointGradient(fwd, res.S);
+            gd = dTheta'*g.eta + dPhi'*g.muK;
+            tc.verifyEqual(res.Jw'*res.rw, gd, 'RelTol', 1e-10);
+            % central difference of J along dTheta in log eta (the rows of
+            % the default parameters: dPhi = 0 here)
+            gp = extractViscosityGradient(g, sys);
+            rng(29); dp = structfun(@(x) randn(size(x)), gp, 'UniformOutput', false);
+            if isfield(dp, 'fault'), dp.fault(tc.M.rcv.pinnedPosition) = 0; end
+            h = 1e-4;
+            Jat = @(s) computeDisplacementMisfit(obs, tc.forwardAt(tc.shift(p0, dp, s), fwd.balance, seq));
+            fd = (Jat(h) - Jat(-h))/(2*h);
+            ad = sum(cellfun(@(f) gp.(f)(:)'*dp.(f)(:), fieldnames(gp)));
+            tc.verifyEqual(ad, fd, 'RelTol', 1e-6);
+            tc.setParameters(p0);
+        end
+
         function missingDataCarryNoMisfit(tc)
             % the misfit with NaN entries equals the misfit of the observed
             % entries alone (offsets refitted per row); a row with no data
