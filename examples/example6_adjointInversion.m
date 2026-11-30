@@ -19,14 +19,16 @@
 %     21 stations (x and z), every 3 months for the 5 yr before the
 %     earthquake and log-spaced for the 10 yr after, 5 mm noise, a few
 %     gaps, two stations installed after the earthquake, one that stops;
-%     a free offset per station and component. The earthquake source and
+%     a free offset per station and component for the interseismic and
+%     another for the postseismic window (each window is measured relative
+%     to wherever its record starts). The earthquake source and
 %     its timing are known, so its coseismic offsets are fixed, as are the
 %     long-term motion and the kinematic hinge;
 %   - parameters: in the mantle one uniform value each of log eta_M,
 %     log tauK = log(eta_K/mu_K) and log(mu_K/G), plus k Karhunen-Loeve
 %     modes (Matern covariance on the mesh) for log eta_M and log tauK,
-%     with k = 0, 2, 5, 10, 20; on the fault one uniform value each of
-%     log eta', log tauK and log(mu_K/G) (6 to 46 unknowns against ~4000
+%     with k = 0, 1, 2, 5; on the fault one uniform value each of
+%     log eta', log tauK and log(mu_K/G) (6 to 16 unknowns against ~4000
 %     data);
 %   - misfit: data only (no regularisation); fmincon with the adjoint
 %     gradient and bounds (mantle eta_M in 1e17 to 1e23 Pa s, tauK in 0.01
@@ -84,12 +86,13 @@ miss = [miss; miss];                                  % both components
 % coseismic slip of the locked zone
 xpl = [rcv.Vpl; shz.e22pl; shz.e23pl];
 Ghinge = cat(3, m.Ghx(sta,:), m.Ghz(sta,:));
-fixed = [];
+fixed = []; coseismic = [];
 for c = comp
     Gc = [m.devl.KO(sta,:,c), m.devl.LO(sta,:,c,1), m.devl.LO(sta,:,c,2)];
     vlong = -Gc*xpl - Ghinge(:,:,c)*(m.hinge.Vpl*Vpl);
     ucos = m.devl.KO(sta, locked, c) * cyc.slip(locked);
     fixed = [fixed; vlong*(tObs - tObs(1)) + ucos*(tObs >= tEq)]; %#ok<AGROW>
+    coseismic = [coseismic; ucos*(tObs >= tEq)]; %#ok<AGROW>
 end
 
 % the time line: the observed window starts 5 yr before the end of the
@@ -103,6 +106,7 @@ fwdTrue = solveFields(model, ctx);
 afterslipTrue = meanAfterslip(fwdTrue, ctx);
 obs.H = assembleStationKernels(m.devl, fwdTrue.sys, 'Components', comp, 'Stations', sta);
 obs.W = 1/sigma^2; obs.fixed = fixed; obs.offsets = true;
+obs.offsetGroups = 1 + (tObs >= tEq);                 % interseismic, postseismic
 rng(1);
 obs.d = obs.H*fwdTrue.U + fixed + 0.1*randn(2*ns, 1) + sigma*randn(2*ns, numel(tObs));
 obs.d(miss) = NaN;
@@ -125,8 +129,8 @@ start = [log(1e19*1e-6), log(1e18*1e-6/G), 0, log(1e-6*1e18/h), log(1e18*1e-6/G)
 bounds = [log([1e17 1e23]*1e-6); log([0.01 1e4]*yr); log([0.05 20]); ...
           log([1e16 1e22]*1e-6/h); log([1e-3 30]*yr); log([0.05 20])];
 
-%% inversions for k = 0, 2, 5, 10, 20
-kList = [0 2 5 10 20];
+%% inversions for k = 0, 1, 2, 5
+kList = [0 1 2 5];
 res = cell(size(kList));
 p = start(:);                                         % [cM; cT; cU; fault] for k = 0
 for i = 1:numel(kList)
@@ -141,9 +145,9 @@ for i = 1:numel(kList)
     res{i} = invert(p, par, obs, ctx, nd);
     p = res{i}.p;
     q = par.model(p);
-    fprintf(['  k = %d (%2d unknowns): chi^2/N = %7.3f after %3d evaluations (%3.0f s); ' ...
+    fprintf(['  k = %d (%2d unknowns): chi^2/N = %7.3f after %3d iterations, %3d evaluations (%3.0f s, exitflag %d); ' ...
         'mantle mu_K/G = %.2f; fault eta'' = %.2g Pa s, tauK = %.3f yr, mu_K/G = %.2f\n'], ...
-        k, numel(p), res{i}.chi, res{i}.nfun, res{i}.time, exp(q.cells(1,3)), ...
+        k, numel(p), res{i}.chi, res{i}.iter, res{i}.nfun, res{i}.time, res{i}.flag, exp(q.cells(1,3)), ...
         exp(q.fault(1))*h*1e6, exp(q.fault(2))/yr, exp(q.fault(3)));
 end
 fprintf('  true: mantle mu_K/G = %.2f; fault eta'' = %.2g Pa s, tauK = %.3f yr, mu_K/G = %.2f\n', ...
@@ -177,77 +181,69 @@ xlabel(tl, 'distance from the trench (km); depth (km) on the vertical axes; tria
     'FontSize', 11, 'Color', st.ink2)
 st.axes()
 
-% data and fits less the known terms (coseismic step, long-term motion,
-% hinge) and the fitted offset, i.e. the mantle and afterslip signal, at
-% five stations: data as filled circles, the first and last k as dashed and
-% solid lines. Interseismic (5 yr before the earthquake) and postseismic
-% (10 yr after, log time) separately, each shifted to start at 0; the
-% interseismic series are spread apart by a constant per station so the
-% dots and fits do not overlap
+% data and fits at five stations, as the inversion sees them: the
+% displacement relative to the long-term motion, G*(v - Vpl) plus the
+% hinge, less only the known coseismic step; each model with its own
+% fitted offsets (one per window) and no other shift. One figure per
+% component; rows are stations, the interseismic window (linear time) on
+% the left and the postseismic window (log time) on the right
 show = [3 5 8 13 21];                                 % stations at x = -40, 20, 110, 260, 500 km
 colours = [st.series; 0.55 0.36 0.85; 0.80 0.60 0.10];
 before = tObs < tEq; after = ~before;
-i0 = find(before, 1, 'last');                         % last epoch before the earthquake
-windows = {before, after}; names = {'Interseismic', 'Postseismic'};
-for f = 1:2
-    st.figure(f + 1, ifelse(f == 1, 1100, 1300), 420)
-    tiledlayout(1, ifelse(f == 1, 2, 3), 'TileSpacing', 'compact', 'Padding', 'compact');
-    sel = windows{f};
-    t = (tObs(sel) - tEq)/yr;
-    for c = 1:2
-        nexttile, hold on
-        for j = 1:numel(show)
-            row = show(j) + (c - 1)*ns;
-            col = colours(j,:);
-            % each model less its own fitted offset, shifted to 0 at the
-            % first epoch (interseismic) or the last before the earthquake
-            % (postseismic); the data with the last model's offset and shift
-            iref = ifelse(f == 1, 1, i0);
-            signal = @(i) res{i}.u(row,:) - obs.fixed(row,:) - res{i}.offset(row);
-            ref = signal(numel(kList)); ref = ref(iref);
-            spread = ifelse(f == 1, (j - 1)*5e-2, 0);   % m
-            dm = obs.d(row,:) - obs.fixed(row,:) - res{end}.offset(row) - ref + spread;
-            plot(t, 1e2*dm(sel), 'o', 'MarkerSize', 3, ...
-                'MarkerFaceColor', col, 'MarkerEdgeColor', 'none', ...
-                'DisplayName', sprintf('x = %.0f km', xsta(show(j))/1e3))
-            for i = [1 numel(kList)]
-                ui = signal(i); ui = ui - ui(iref) + spread;
-                plot(t, 1e2*ui(sel), ifelse(i == 1, '--', '-'), ...
-                    'Color', col, 'LineWidth', ifelse(i == 1, 1, 1.8), 'HandleVisibility', 'off')
+ta = (tObs - tEq)/yr;
+compName = {'horizontal (+ landward)', 'vertical (+ up)'};
+for c = 1:2
+    st.figure(c + 1, 1000, 1050)
+    tl = tiledlayout(numel(show), 2, 'TileSpacing', 'compact', 'Padding', 'compact');
+    for j = 1:numel(show)
+        row = show(j) + (c - 1)*ns;
+        dm = obs.d(row,:) - coseismic(row,:);
+        for w = 1:2
+            ax = nexttile; hold on
+            sel = ifelse(w == 1, before, after);
+            for i = 1:numel(kList)
+                ui = res{i}.u(row,:) - coseismic(row,:);
+                plot(ta(sel), 1e2*ui(sel), '-', 'Color', colours(i,:), 'LineWidth', 1.4, ...
+                    'DisplayName', sprintf('k = %d', kList(i)))
+            end
+            g = sel & ~isnan(dm);
+            plot(ta(g), 1e2*dm(g), 'o', 'MarkerSize', 3, 'MarkerFaceColor', st.ink, ...
+                'MarkerEdgeColor', 'none', 'DisplayName', 'data')
+            grid on
+            if w == 1
+                xlim([-5 0])
+                ylabel(sprintf('x = %.0f km\n(cm)', xsta(show(j))/1e3))
+            else
+                set(ax, 'XScale', 'log'), xlim([1/365 10])
+            end
+            if j == 1
+                title(ifelse(w == 1, 'Interseismic', 'Postseismic'))
+                if w == 2, legend('Location', 'eastoutside', 'Box', 'off', 'FontSize', 8), end
+            end
+            if j == numel(show)
+                xlabel(ifelse(w == 1, 'time to the earthquake (yr)', 'time since the earthquake (yr)'))
             end
         end
-        % style key in grey: data, the first and the last model
-        plot(NaN, NaN, 'o', 'MarkerSize', 3, 'MarkerFaceColor', st.ink2, 'MarkerEdgeColor', 'none', 'DisplayName', 'data')
-        plot(NaN, NaN, '--', 'Color', st.ink2, 'LineWidth', 1, 'DisplayName', sprintf('model, k = %d', kList(1)))
-        plot(NaN, NaN, '-', 'Color', st.ink2, 'LineWidth', 1.8, 'DisplayName', sprintf('model, k = %d', kList(end)))
-        grid on
-        if f == 1, xlim([-5 0]), else, set(gca, 'XScale', 'log'), xlim([1/365 10]), end
-        if f == 1 && c == 2
-            legend('Location', 'eastoutside', 'Box', 'off', 'FontSize', 8)
-        elseif f == 2 && c == 1
-            legend('Location', 'best', 'Box', 'off', 'FontSize', 8, 'NumColumns', 2)
-        end
-        xlabel('time since the earthquake (yr)')
-        ylabel(sprintf('%s displacement (cm)%s', ifelse(c == 1, 'horizontal', 'vertical'), ...
-            ifelse(f == 1, ', offset per station', '')))
-        title(sprintf('%s, %s', names{f}, ifelse(c == 1, 'horizontal', 'vertical')))
     end
-    if f == 2
-        nexttile, hold on
-        plot(t, 1e2*afterslipTrue(sel), 'Color', st.ink, 'LineWidth', 2, 'DisplayName', 'true')
-        for i = [1 numel(kList)]
-            plot(t, 1e2*res{i}.afterslip(sel), ifelse(i == 1, '--', '-'), ...
-                'Color', st.series(ifelse(i == 1, 2, 1), :), 'LineWidth', 1.5, 'DisplayName', sprintf('k = %d', kList(i)))
-        end
-        set(gca, 'XScale', 'log'), grid on, xlim([1/365 10])
-        legend('Location', 'northwest', 'Box', 'off', 'FontSize', 8)
-        xlabel('time since the earthquake (yr)'), ylabel('mean afterslip (cm)')
-        title('Afterslip below the locked zone')
-    end
+    title(tl, sprintf('%s displacement relative to the long-term motion, coseismic step removed', ...
+        compName{c}), 'FontSize', 12, 'Color', st.ink)
     st.axes()
 end
 
-st.figure(4, 760, 300)
+st.figure(4, 520, 360), hold on
+t = ta(after);
+plot(t, 1e2*afterslipTrue(after), 'Color', st.ink, 'LineWidth', 2.2, 'DisplayName', 'true')
+for i = 1:numel(kList)
+    plot(t, 1e2*res{i}.afterslip(after), '-', 'Color', colours(i,:), 'LineWidth', 1.4, ...
+        'DisplayName', sprintf('k = %d', kList(i)))
+end
+set(gca, 'XScale', 'log'), grid on, xlim([1/365 10])
+legend('Location', 'northwest', 'Box', 'off', 'FontSize', 8)
+xlabel('time since the earthquake (yr)'), ylabel('mean afterslip (cm)')
+title('Afterslip below the locked zone')
+st.axes()
+
+st.figure(5, 760, 300)
 meshPlot(shz, rcv, th.T, xsta, st), colormap(gca, turbo(256))
 cb = colorbar; cb.Label.String = 'temperature (C)';
 xlabel('distance from the trench (km)'), ylabel('depth (km)')
@@ -300,15 +296,15 @@ end
 function out = invert(p, par, obs, ctx, nd)
 % fmincon with the adjoint gradient and the bounds on the fields
 opts = optimoptions('fmincon', 'Algorithm', 'interior-point', ...
-    'SpecifyObjectiveGradient', true, 'MaxIterations', 40, ...
+    'SpecifyObjectiveGradient', true, 'MaxIterations', 200, ...
     'OptimalityTolerance', 1e-6, 'StepTolerance', 1e-8, 'Display', 'off');
 t0 = tic;
-[p, ~, ~, info] = fmincon(@(q) objective(q, par, obs, ctx, nd), p, par.A, par.b, ...
+[p, ~, flag, info] = fmincon(@(q) objective(q, par, obs, ctx, nd), p, par.A, par.b, ...
     [], [], par.lb, par.ub, [], opts);
 fwd = solveFields(par.model(p), ctx);
 [J, r] = computeDisplacementMisfit(obs, fwd);
 out = struct('p', p, 'chi', 2*J/nd, 'u', r.u, 'offset', r.offset, ...
-    'afterslip', meanAfterslip(fwd, ctx), 'nfun', info.funcCount, 'time', toc(t0));
+    'afterslip', meanAfterslip(fwd, ctx), 'nfun', info.funcCount, 'iter', info.iterations, 'flag', flag, 'time', toc(t0));
 end
 
 function checkGradient(p, par, obs, ctx, nd)

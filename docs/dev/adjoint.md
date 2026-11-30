@@ -68,6 +68,60 @@ As built (`examples/example6_adjointInversion.m`, `docs/examples/example6.md`):
 - Dropped (user, 2026-11-26): SVD resolution analysis, regularisation and
   its sensitivity, a resolution tool in inverse/, Levenberg-Marquardt.
 
+## Separate interseismic and postseismic offsets (user, done 2026-11-30)
+
+Example 6 fits one free offset per station and component over the whole
+record. With the coseismic step in `obs.fixed`, that ties the
+postseismic level to the interseismic one, which holds only if the
+coseismic model is exact (and nothing happens before the first epoch
+after the earthquake). In the k = 0 and k = 2 fits the one offset
+compromised between the two windows: interseismic lines with the right
+slope sat 40 to 160 mm off the data at the fore-arc stations.
+
+What the user wants: an offset per station for the interseismic window,
+and the postseismic window fitted relative to its first acquisition
+after the earthquake, u(x,t) - u(x,t0) (t0 = 1 day for continuous
+stations, later for stations installed after the earthquake).
+
+- Literal anchoring, [u(t) - u(t0)] - [d(t) - d(t0)] with diagonal
+  weights, is wrong: the noise of d(t0) enters every postseismic residual
+  of the station, so the first point is treated as exact and its error is
+  counted ~80 times. With the correct covariance of the differenced data,
+  sigma^2 (I + 1 1'), the fit equals a free offset over the postseismic
+  window. So: implement it as a **second free offset per station and
+  component for the postseismic window** (proper least-squares offsets,
+  eliminated by variable projection as now).
+- [x] `computeDisplacementMisfit`: `obs.offsetGroups` ([1 x nObs] or
+      [nd x nObs] positive labels; entries of a row with one label share an
+      offset; default one group). `res.offset` is [nd x G]. The adjoint
+      source and the projected Jacobian use the same projection. Test
+      `AdjointTest/offsetGroupsMatchSplitRowsAndFiniteDifferences`: equal
+      to the row-splitting trick (J, S, offsets to 1e-12), Jw'*rw equals the
+      adjoint gradient, FD along a random direction to 1e-6.
+- [x] Example 6 (user, 2026-11-30): k = 0, 1, 2, 5 (k = 10, 20 dropped),
+      two offset groups, MaxIterations 200 (k = 5 needs ~140), exit flag
+      and iterations printed. Time series as G(v - Vpl) plus hinge less the
+      coseismic step only (the old figures subtracted all of obs.fixed, so
+      they showed G*v), one figure per component, 5 stations x (inter,
+      post), all k; afterslip figure 4, thermal model figure 5. Results:
+      chi^2/N 186.8, 47.7, 39.9, 6.1 after 57, 46, 48, 138 iterations, all
+      at stationary points (exit flags 2, 2, 1, 1); fault at k = 5: eta' =
+      7.9e18, tauK = 2.53 yr, mu_K/G = 0.43. Docs page and slow test (4
+      rows, final chi^2/N < 8, fault within 1.5x) updated.
+- Scratch check (2026-11-30): the same thing without code changes, by
+  splitting each data row into a pre-earthquake and a post-earthquake row
+  (H and `fixed` duplicated, the other window NaN), run for k = 0, 1, 2:
+  the same chi^2/N as the example (186.9, 47.7, 39.9).
+- Sensitivity at the k = 5 fit (scratch, 2026-11-30, not in the repo):
+  full whitened, offset-projected Jacobian for log eta_M and log tauK per
+  cell (2 x 521 tangent directions, 150 s; Jw'*rw = adjoint gradient to
+  3e-13). Cumulative sensitivity sqrt(diag(J'WJ)/area) is large for eta_M
+  only where the model's Maxwell time is inside the data window (low eta_M
+  under the fore-arc), and for tauK where tauK is short; it comes almost
+  all from the postseismic window (interseismic 1-2 orders weaker). With a
+  Matern prior (60 km, std one decade): diag(R) <= ~0.3, trace 17 (eta_M)
+  + 38 (tauK) of 1042. Candidate for a docs section or a small tool.
+
 ## On hold (user, 2026-11-26; pick up when the user is back)
 
 Branch plan (user, 2026-11-26): build the Burgers fault (forward model,
