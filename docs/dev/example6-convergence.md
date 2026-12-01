@@ -141,6 +141,25 @@ by one full GN step at each end point (Φ = ½χ² + prior).
   decade, 65–69% within 1 decade. At σ = 8 the fields are patchy and
   saturate: the null-space modes wander.
 
+σ = 0.75 converged in 31 LM iterations (Nielsen damping, stop at
+GN-predicted ΔΦ < 1e-3; 700 s) from the σ = 0.5 point. σ = 1 was stopped
+at 80 iterations, still ~2.4 above its minimum in Φ (full GN steps
+overshoot, damping stays ~2e3); its comparison uses the earlier 60-
+iteration point, within ~3 in Φ. Field comparison with the truth:
+
+| σ | χ²/N | log Z | rms err η_M / τ_K | η_M within 0.5 / 1 decade | τ_K within 0.5 / 1 decade |
+|---|---|---|---|---|---|
+| 0.5 | 1.334 | −3371 | 0.90 / 1.24 | 37% / 65% | 53% / 69% |
+| 0.75 | 1.255 | −2904 | 0.89 / 1.49 | 38% / 67% | 50% / 67% |
+| 1 | 1.180 | −2685 | 1.11 / 1.31 | 34% / 58% | 45% / 68% |
+
+σ = 0.5 and 0.75 give nearly the same smooth η_M: the low-viscosity
+mantle below the oceanic plate and the wedge in place, the cold slab and
+lids 1–2 decades too low. At σ = 1 the field breaks into blobs (a
+≈1e21 patch at the base, low lobes at x ≈ 0 and 150 km) and the error
+grows. τ_K hardly changes with σ (a high patch at the base where the
+data do not reach). The fault is the same at all three.
+
 **Answer to the question (user, 2026-11-30):** convergence is possible at
-k = 20 with a prior of σ ≲ 0.5; above σ ≈ 1 plain LM does not converge in
-60 iterations.
+k = 20 with a prior of σ ≲ 0.75 (31 LM iterations at 0.75); from σ ≈ 1
+up LM still has not converged after 80 iterations.
