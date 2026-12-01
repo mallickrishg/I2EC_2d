@@ -163,3 +163,59 @@ data do not reach). The fault is the same at all three.
 **Answer to the question (user, 2026-11-30):** convergence is possible at
 k = 20 with a prior of σ ≲ 0.75 (31 LM iterations at 0.75); from σ ≈ 1
 up LM still has not converged after 80 iterations.
+
+## 6. k = 50 modes (2026-12-01)
+
+Same prior and LM (two offset groups), 50 KL modes (106 unknowns; the
+first 20 identical to the example's), σ = 0.5 to 2, started from the
+k = 20, σ = 0.75 point with the new modes at zero. Stopped at 40
+iterations or convergence (GN-predicted ΔΦ < 1e-3), whichever first; six
+runs in parallel, ~140 s per iteration (106 tangents), ~95 min in all.
+None met the strict test by 40 iterations; σ = 0.5 was at 1.2e-3, the
+others 0.5–1.8 from their minimum in Φ (Φ ≈ 2000), so their fields are
+effectively final.
+
+| σ | ΔΦ left | χ²/N | log Z | rms err η_M / τ_K | η_M within 0.5 / 1 decade | τ_K within 0.5 / 1 decade |
+|---|---|---|---|---|---|---|
+| 0.5 | 0.0012 | 1.054 | −2520 | 0.80 / 0.58 | 48% / 74% | 76% / 89% |
+| 0.75 | 0.47 | 1.031 | −2277 | 0.79 / 0.57 | 49% / 75% | 75% / 90% |
+| 1 | 1.8 | 1.022 | −2187 | 0.77 / 0.57 | 50% / 76% | 75% / 91% |
+| 1.25 | 1.0 | 1.018 | −2144 | 0.75 / 0.56 | 51% / 78% | 77% / 91% |
+| 1.5 | 1.1 | 1.015 | −2121 | 0.74 / 0.56 | 52% / 80% | 77% / 91% |
+| 2 | 1.3 | 1.011 | −2102 | 0.72 / 0.56 | 53% / 82% | 76% / 91% |
+
+- Unlike k = 20, a weaker prior helps: χ²/N, log Z and the field error
+  all improve together up to σ = 2 (log Z still rising there). With 50
+  modes the extra freedom goes into real structure, not null-space
+  blobs. The fault is unchanged (η′ ≈ 9.5e18 Pa s, τ_K 2.11–2.13 yr,
+  μ_K/G 0.50).
+- k = 20 against k = 50 at σ = 0.5 (`figures/example6-k20-k50-fields.png`):
+  τ_K improves most (rms 1.24 → 0.58 decade; the spurious high-τ_K blobs
+  at the base of k = 20 are gone); η_M is sharper (0.90 → 0.80), the low-
+  viscosity regions below the oceanic plate and the wedge better placed;
+  the thin cold slab and lids are still 1–2 decades too low in both.
+
+  ![fields](figures/example6-k20-k50-fields.png)
+
+- Data fits (`figures/example6-k20-k50-postseismic.png`,
+  `figures/example6-k20-k50-residuals.png`): interseismic χ²/N 0.99
+  (k = 20) and 0.98 (k = 50), postseismic 1.42 and 1.07. On the
+  example 6 plots the two fits look the same (signals of metres); the
+  residuals show k = 20 misfitting systematically late in the
+  postseismic window (1–10 yr) at the near-trench stations (10–15 mm at
+  x = −40, 20 and 110 km); k = 50 residuals look like the 5 mm noise.
+
+  ![postseismic fits](figures/example6-k20-k50-postseismic.png)
+  ![postseismic residuals](figures/example6-k20-k50-residuals.png)
+
+- Snapshots along the profile, known terms removed
+  (`figures/example6-k20-k50-snapshots.png`): the late-interseismic
+  velocity (5-yr fit) does not separate the models (both within
+  ~0.5 mm/yr horizontally and ~1.2–1.5 mm/yr vertically of the truth
+  near the trench, against ~0.8 mm/yr uncertainty). The postseismic
+  displacement at 10 yr does: k = 20 is 2–3 cm too large over the
+  fore-arc (x ≈ −10 to 120 km; 3.2 cm at 80 km horizontally, 2.5 cm at
+  50 km vertically), k = 50 within ~1 cm everywhere (data uncertainty
+  0.7 cm). The deep mantle under the fore-arc controls it.
+
+  ![snapshots](figures/example6-k20-k50-snapshots.png)
